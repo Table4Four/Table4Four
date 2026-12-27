@@ -1,466 +1,1945 @@
-// GERÇEK GRUBA AÇARKEN DAVET KODUNU BURADAN DEĞİŞTİREBİLİRSİNİZ
-const VALID_INVITE_CODE = "TEST2026";
-const ADMIN_EMAIL = "tablefour.app@gmail.com";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Table4Four | 4-Person English Speaking Pods</title>
 
-const DEBATE_BANK = {
-  "Cinema & Series": [
-    "Are modern streaming platforms killing the magic of cinema, or democratizing storytelling?",
-    "Which movie or series villain actually had a point, and why?"
-  ],
-  "History & Culture": [
-    "If you could witness one historical turning point without changing it, which would it be?",
-    "Does preserving old traditions hold societies back, or keep them grounded?"
-  ],
-  "Tech & AI": [
-    "Will AI make human creativity more valuable, or slowly replace original artists?",
-    "Should there be a strict global pause on advanced AI development, or is innovation unstoppable?"
-  ],
-  "Books & Philosophy": [
-    "Is it better to read classic literature to understand human nature, or modern psychology?",
-    "Are humans naturally cooperative, or only cooperative when it benefits them?"
-  ],
-  "Travel & Lifestyle": [
-    "Does slow travel in one city teach you more than visiting five countries in two weeks?",
-    "Is digital nomadism sustainable long-term, or does everyone eventually crave a home base?"
-  ],
-  "Business & Economy": [
-    "Is remote work the permanent future of global business, or will office culture dominate again?",
-    "Should companies prioritize rapid growth over employee work-life balance?"
-  ]
-};
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby_n3MufDDFgxHEpXCwXJz34H0M4-xKthclPFiv2YEFy_7wn_LsJXDmoDVylEhYTUPn/exec";
+  </script>
 
-function doPost(e) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-
-  try {
-    const data = JSON.parse(e.postData.contents);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const usersSheet = ss.getSheetByName("Users");
-    const tablesSheet = ss.getSheetByName("Tables");
-    const action = data.action || "join";
-
-    // 0. SORUN / KULLANICI BİLDİRİMİ (REPORT)
-    if (action === "report") {
-      let reportsSheet = ss.getSheetByName("Reports");
-      if (!reportsSheet) {
-        reportsSheet = ss.insertSheet("Reports");
-        reportsSheet.appendRow(["CreatedAt", "ReporterEmail", "TableId", "Reason", "Details"]);
-      }
-
-      const reporter = (data.email || "anonymous").trim().toLowerCase();
-      const tableId = (data.tableId || "-").trim();
-      const reason = (data.reason || "Other").trim();
-      const details = (data.details || "").trim();
-
-      reportsSheet.appendRow([new Date().toISOString(), reporter, tableId, reason, details]);
-
-      try {
-        MailApp.sendEmail({
-          to: ADMIN_EMAIL,
-          subject: `🚩 Table4Four Report — ${tableId} (${reason})`,
-          body: `Reporter: ${reporter}\nTable: ${tableId}\nReason: ${reason}\nDetails: ${details}`
-        });
-      } catch (mailErr) {}
-
-      return jsonResponse({
-        status: "ok",
-        message: "Thank you. Your report has been received by the Table4Four moderation team."
-      });
+  <style>
+    :root {
+      --bg: #070d19;
+      --surface: #111827;
+      --card: #1e293b;
+      --input-bg: #0f172a;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --warning-bg: rgba(245, 158, 11, 0.12);
+      --warning-border: #f59e0b;
+      --success: #10b981;
+      --danger: #ef4444;
+      --border: #334155;
     }
 
-    // 1. AÇIK MASALARI LİSTELE (LOBİ + OTOMATİK SÜRE TEMİZLİĞİ)
-    if (action === "list_open") {
-      const rows = tablesSheet.getDataRange().getValues();
-      const openTables = [];
-      for (let i = 1; i < rows.length; i++) {
-        if (rows[i][6] === "OPEN") {
-          if (isSessionExpired(rows[i][3])) {
-            tablesSheet.getRange(i + 1, 7).setValue("EXPIRED");
-            continue;
-          }
-          const members = [rows[i][7], rows[i][8], rows[i][9], rows[i][10]].filter(Boolean);
-          openTables.push({
-            tableId: rows[i][0],
-            topic: rows[i][1],
-            level: rows[i][2],
-            sessionDateTime: normalizeDateVal(rows[i][3]),
-            filledCount: members.length
-          });
-        }
-      }
-      return jsonResponse({ status: "ok", openTables: openTables });
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     }
 
-    const email = (data.email || "").trim().toLowerCase();
-
-    // KARA LİSTE KONTROLÜ (Blacklist sekmesi varsa ve e-posta oradaysa engeller)
-    if (action === "join" && isBlacklisted(ss, email)) {
-      return jsonResponse({
-        status: "error",
-        message: "Access restricted due to community guidelines. Contact tablefour.app@gmail.com if you believe this is an error."
-      });
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background: radial-gradient(circle at top left, #132238 0%, var(--bg) 55%);
+      color: var(--text);
     }
 
-    const usersData = usersSheet.getDataRange().getValues();
-    let existingUserRowIndex = -1;
-    let existingUserRow = null;
-
-    for (let i = 1; i < usersData.length; i++) {
-      if (String(usersData[i][0]).trim().toLowerCase() === email) {
-        existingUserRowIndex = i + 1;
-        existingUserRow = usersData[i];
-        break;
-      }
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: clamp(12px, 3vw, 34px);
     }
 
-    // 2. MASA DURUMU SORGULA (CHECK)
-    if (action === "check") {
-      if (!existingUserRow) {
-        return jsonResponse({ status: "error", message: "No active table found for this email." });
-      }
-      const tableInfo = getTableById(tablesSheet, existingUserRow[5]);
-      return jsonResponse({ status: "ok", table: tableInfo });
+    .app-shell {
+      width: 100%;
+      max-width: 1040px;
+      background: var(--card);
+      border-radius: 22px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
     }
 
-    // 3. MASADAN AYRIL (LEAVE)
-    if (action === "leave") {
-      if (!existingUserRow) {
-        return jsonResponse({ status: "error", message: "You are not currently seated at a table." });
-      }
-      const tableId = existingUserRow[5];
-      const memberLabel = `${existingUserRow[1]} (${existingUserRow[2]})`;
-
-      usersSheet.deleteRow(existingUserRowIndex);
-
-      const tablesData = tablesSheet.getDataRange().getValues();
-      for (let i = 1; i < tablesData.length; i++) {
-        if (tablesData[i][0] === tableId) {
-          for (let col = 7; col <= 10; col++) {
-            if (String(tablesData[i][col]).trim() === memberLabel.trim()) {
-              tablesSheet.getRange(i + 1, col + 1).setValue("");
-              const newStatus = isSessionExpired(tablesData[i][3]) ? "EXPIRED" : "OPEN";
-              tablesSheet.getRange(i + 1, 7).setValue(newStatus);
-              break;
-            }
-          }
-          break;
-        }
-      }
-      return jsonResponse({ status: "left", message: "You have left the table and your active entry has been removed." });
+    .split-layout {
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      min-height: 600px;
     }
 
-    // 4. MASAYA KATIL VEYA YENİ MASA AÇ (JOIN)
-    const inviteCode = (data.inviteCode || "").trim().toUpperCase();
-    if (inviteCode !== VALID_INVITE_CODE) {
-      return jsonResponse({ status: "error", message: "Invalid Community Invite Code." });
+    .brand-sidebar {
+      background: linear-gradient(165deg, #0f172a 0%, #16233b 100%);
+      padding: 34px 26px;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
 
-    // Eski masası EXPIRED olduysa kullanıcıyı kilitleme, yeni masaya geçmesine izin ver
-    if (existingUserRow) {
-      const existingTable = getTableById(tablesSheet, existingUserRow[5]);
-      const isOldTableDead = !existingTable || existingTable.status === "EXPIRED" || isSessionExpired(existingTable.sessionDateTime);
-
-      if (isOldTableDead) {
-        if (existingTable && existingTable.status !== "EXPIRED") {
-          markTableExpired(tablesSheet, existingTable.tableId);
-        }
-        usersSheet.deleteRow(existingUserRowIndex);
-        existingUserRow = null;
-      } else {
-        return jsonResponse({
-          status: "already_joined",
-          message: "You are already seated at an active table! Showing your assigned table.",
-          table: existingTable
-        });
-      }
+    .main-panel {
+      padding: 32px 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
 
-    const topic = data.topic;
-    const level = data.level;
-    const selectedTableId = data.selectedTableId || "NEW";
-    const memberLabel = `${data.name.trim()} (${data.contact.trim()})`;
-    const tablesData = tablesSheet.getDataRange().getValues();
-
-    let assignedTableId = "";
-
-    if (selectedTableId !== "NEW") {
-      let targetRow = -1;
-      let openSeatCol = -1;
-      for (let i = 1; i < tablesData.length; i++) {
-        if (tablesData[i][0] === selectedTableId && tablesData[i][6] === "OPEN") {
-          if (isSessionExpired(tablesData[i][3])) {
-            tablesSheet.getRange(i + 1, 7).setValue("EXPIRED");
-            return jsonResponse({
-              status: "error",
-              message: "This table's session time has already passed. Please pick another table or create a new one."
-            });
-          }
-          for (let col = 7; col <= 10; col++) {
-            if (!tablesData[i][col]) {
-              targetRow = i + 1;
-              openSeatCol = col + 1;
-              break;
-            }
-          }
-          break;
-        }
+    @media (max-width: 880px) {
+      body { padding: 10px; }
+      .app-shell { border-radius: 16px; }
+      .split-layout {
+        grid-template-columns: 1fr;
+        min-height: auto;
       }
-
-      if (targetRow === -1) {
-        return jsonResponse({ status: "error", message: "Selected table is full or unavailable. Please pick another or create a new one." });
+      .brand-sidebar {
+        padding: 20px 18px;
+        border-right: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
       }
-
-      tablesSheet.getRange(targetRow, openSeatCol).setValue(memberLabel);
-      assignedTableId = selectedTableId;
-
-      const updatedSeats = tablesSheet.getRange(targetRow, 8, 1, 4).getValues()[0];
-      if (updatedSeats.filter(Boolean).length === 4) {
-        tablesSheet.getRange(targetRow, 7).setValue("FULL");
+      .main-panel {
+        padding: 20px 18px;
       }
-    } else {
-      let topicCount = 0;
-      for (let i = 1; i < tablesData.length; i++) {
-        if (tablesData[i][1] === topic && tablesData[i][2] === level) topicCount++;
-      }
-
-      const newNum = topicCount + 1;
-      const cleanTopic = topic.replace(/[^a-zA-Z]/g, "");
-      const levelCode = level.includes("B2+") ? "B2Plus" : "A2B1";
-      assignedTableId = `${cleanTopic}-${levelCode}-T${newNum}`;
-      const randomPin = Math.floor(1000 + Math.random() * 9000);
-      const jitsiUrl = `https://meet.jit.si/Table4Four-${assignedTableId}-${randomPin}`;
-      const debates = DEBATE_BANK[topic] || ["Introduce yourselves and share why you chose this topic!"];
-      const chosenDebate = debates[(newNum - 1) % debates.length];
-      const sessionDateTime = String(data.sessionDateTime || "");
-
-      tablesSheet.appendRow([
-        assignedTableId,
-        topic,
-        level,
-        sessionDateTime,
-        chosenDebate,
-        jitsiUrl,
-        "OPEN",
-        memberLabel,
-        "",
-        "",
-        "",
-        new Date().toISOString()
-      ]);
+      .sidebar-footer { display: none; }
     }
 
-    usersSheet.appendRow([
-      email,
-      data.name.trim(),
-      data.contact.trim(),
-      topic,
-      level,
-      assignedTableId,
-      new Date().toISOString()
-    ]);
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
 
-    const finalTable = getTableById(tablesSheet, assignedTableId);
+    h1 {
+      margin: 0;
+      font-size: clamp(1.55rem, 2.5vw, 2.05rem);
+      color: var(--accent);
+      letter-spacing: -0.6px;
+    }
 
-    try {
-      sendConfirmationEmail(email, data.name.trim(), finalTable);
-    } catch (mailErr) {}
+    .pill-tag {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 99px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
 
-    return jsonResponse({ status: "ok", table: finalTable });
+    p.subtitle {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
 
-  } catch (err) {
-    return jsonResponse({ status: "error", message: err.toString() });
-  } finally {
-    lock.releaseLock();
-  }
-}
+    .invite-box {
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px dashed rgba(56, 189, 248, 0.5);
+      padding: 13px 14px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
 
-function isBlacklisted(ss, email) {
-  const sheet = ss.getSheetByName("Blacklist");
-  if (!sheet || !email) return false;
-  const rows = sheet.getDataRange().getValues();
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim().toLowerCase() === email) return true;
-  }
-  return false;
-}
+    /* MOBİLDE AÇILIR-KAPANIR KURALLAR KUTUSU */
+    .rules-accordion {
+      background: var(--warning-bg);
+      border-left: 4px solid var(--warning-border);
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: #fde68a;
+    }
 
-// =========================================================================
-// KART TASARIMLI HTML ONAY MAİLİ
-// =========================================================================
-function sendConfirmationEmail(email, name, table) {
-  const niceDate = formatReadableDate(table.sessionDateTime);
-  const calLink = buildCalendarLink(table);
+    .rules-accordion summary {
+      cursor: pointer;
+      font-weight: 700;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
 
-  const plainBody =
-    `Hi ${name},\n\n` +
-    `Your seat at Table4Four is reserved!\n\n` +
-    `Table: ${table.tableId}\n` +
-    `Topic: ${table.topic} (${table.level})\n` +
-    `Session: ${niceDate}\n` +
-    `Debate Starter: "${table.debate}"\n` +
-    `Jitsi Room: ${table.jitsiUrl}\n` +
-    (calLink ? `Add to Google Calendar: ${calLink}\n` : "") +
-    `\nRule: 100% English only! Respectful conduct required.\n` +
-    `Support / Privacy requests: ${ADMIN_EMAIL}`;
+    .rules-accordion summary::-webkit-details-marker { display: none; }
+    .rules-accordion[open] summary { margin-bottom: 8px; }
+    .rules-hint { font-size: 0.74rem; opacity: 0.8; font-weight: 500; }
 
-  const calButtonHtml = calLink
-    ? `<a href="${calLink}" target="_blank" style="display:inline-block;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px;margin-top:8px;">📅 Add to Google Calendar</a>`
-    : "";
+    .sidebar-footer {
+      margin-top: 22px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
 
-  const htmlBody = `
-  <div style="margin:0;padding:12px 0;background-color:transparent;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
-    <div style="max-width:560px;margin:0 auto;background-color:#111827;border:1px solid #1e293b;border-radius:18px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,0.22);">
-      
-      <div style="background:linear-gradient(135deg,#0f172a 0%,#16233b 100%);padding:24px 28px;border-bottom:1px solid #1e293b;">
-        <div style="font-size:22px;font-weight:800;color:#38bdf8;letter-spacing:-0.4px;">Table4Four 🎙️</div>
-        <div style="font-size:13px;color:#94a3b8;margin-top:4px;">Your 4-person English speaking seat is confirmed.</div>
-      </div>
+    .legal-trigger {
+      color: var(--accent);
+      text-decoration: underline;
+      cursor: pointer;
+      font-weight: 600;
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: inherit;
+    }
 
-      <div style="padding:26px 28px;">
-        <p style="margin:0 0 18px;font-size:15px;line-height:1.5;color:#e2e8f0;">
-          Hi <strong>${escapeHtml(name)}</strong>, your seat is locked in! Here are your session details:
+    /* 2 SEKMELİ TEMİZ YAPI */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--input-bg);
+      padding: 5px;
+      border-radius: 11px;
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 10px 8px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    @media (max-width: 560px) {
+      .row-2 { grid-template-columns: 1fr; gap: 0; }
+    }
+
+    .form-group { margin-bottom: 15px; }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+    }
+
+    input[type="text"], input[type="email"], input[type="datetime-local"], select, textarea {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 0.94rem;
+      outline: none;
+      color-scheme: dark;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+    .hot-tables-banner {
+      display: none;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      border-radius: 12px;
+      padding: 11px 13px;
+      margin-bottom: 15px;
+    }
+
+    .hot-tables-title {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #34d399;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hot-tables-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .hot-table-chip {
+      background: var(--input-bg);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #e2e8f0;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.79rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s;
+    }
+
+    .hot-table-chip:hover {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: var(--success);
+      color: #fff;
+    }
+
+    .hot-seat-badge {
+      background: rgba(16, 185, 129, 0.22);
+      color: #34d399;
+      font-weight: 700;
+      font-size: 0.72rem;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .topics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .topics-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .topic-btn {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      text-align: left;
+      font-size: 0.83rem;
+      transition: all 0.15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .topic-btn:hover { border-color: #64748b; }
+    .topic-btn.selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .topic-count {
+      display: none;
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 99px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .lobby-section {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 15px;
+      display: none;
+    }
+
+    .lobby-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .table-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 9px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .table-option.selected-room {
+      border-color: var(--success);
+      background: rgba(16, 185, 129, 0.13);
+    }
+
+    .seat-pill {
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--success);
+      padding: 4px 9px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .quick-time-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 9px;
+    }
+
+    .quick-time-btn {
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .quick-time-btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .quick-time-btn.active-preset {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #070d19;
+    }
+
+    .checkbox-group {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 11px 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.48;
+    }
+
+    .checkbox-group input {
+      margin-top: 3px;
+      accent-color: var(--accent);
+      transform: scale(1.18);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    button.submit-btn {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      color: #070d19;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: background 0.2s;
+    }
+
+    button.submit-btn:hover { background: var(--accent-hover); color: #fff; }
+    button.submit-btn:disabled { opacity: 0.6; cursor: wait; }
+
+    .mobile-legal-bar {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* RESULT SCREEN */
+    #result-screen {
+      display: none;
+      padding: clamp(20px, 4vw, 38px);
+      max-width: 740px;
+      margin: 0 auto;
+    }
+
+    #check-tab { display: none; }
+
+    .mail-notice-banner {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .pod-card {
+      background: var(--input-bg);
+      border: 1px solid var(--success);
+      padding: 20px;
+      border-radius: 14px;
+      margin-top: 12px;
+    }
+
+    .badge-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      background: rgba(16, 185, 129, 0.18);
+      color: var(--success);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .level-badge {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .schedule-banner {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e0f2fe;
+      padding: 11px 14px;
+      border-radius: 9px;
+      font-size: 0.89rem;
+      margin: 12px 0;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .countdown-pill {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .countdown-pill.live-now {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: var(--success);
+      color: #34d399;
+      animation: pulseLive 1.8s infinite;
+    }
+
+    .countdown-pill.ended {
+      background: rgba(148, 163, 184, 0.15);
+      border-color: var(--border);
+      color: var(--muted);
+    }
+
+    @keyframes pulseLive {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+
+    .debate-box {
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3px solid var(--accent);
+      padding: 13px 15px;
+      border-radius: 6px;
+      margin: 14px 0;
+      font-size: 0.91rem;
+      line-height: 1.5;
+    }
+
+    .guide-box {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0;
+    }
+
+    .guide-box summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .guide-box summary::-webkit-details-marker { display: none; }
+
+    .guide-subhead {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      margin: 12px 0 6px;
+      letter-spacing: 0.3px;
+    }
+
+    .deck-card {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.1) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      padding: 14px;
+      margin: 12px 0;
+    }
+
+    .deck-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .deck-tag {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .deck-counter {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .deck-question {
+      font-size: 0.94rem;
+      color: #f8fafc;
+      line-height: 1.5;
+      margin: 0 0 12px;
+      min-height: 44px;
+      transition: opacity 0.15s ease;
+    }
+
+    .draw-btn {
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #e0f2fe;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .draw-btn:hover { background: var(--accent); color: #070d19; }
+
+    .vocab-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .vocab-chip {
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
+      padding: 5px 10px;
+      border-radius: 99px;
+      font-size: 0.79rem;
+      font-weight: 500;
+    }
+
+    .squad-box {
+      margin-top: 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .squad-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    .member-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 10px 13px;
+      border-radius: 8px;
+      margin-bottom: 7px;
+      font-size: 0.87rem;
+      gap: 8px;
+    }
+
+    .contact-link {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .contact-link.tg-link {
+      background: rgba(56, 189, 248, 0.18);
+      color: #38bdf8;
+    }
+
+    .empty-slot { color: var(--muted); font-style: italic; }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    @media (max-width: 620px) {
+      .btn-group { grid-template-columns: 1fr; }
+    }
+
+    .meet-link {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: var(--success);
+      color: #06281e;
+      text-decoration: none;
+      padding: 13px 10px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-align: center;
+    }
+
+    .cal-link {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      text-decoration: none;
+      padding: 13px 10px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-align: center;
+    }
+
+    .copy-btn {
+      background: #334155;
+      color: #fff;
+      border: none;
+      padding: 13px 10px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .footer-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .footer-right-btns {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .report-btn {
+      background: transparent;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .leave-btn {
+      background: transparent;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      padding: 7px 13px;
+      border-radius: 7px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    /* MODALS (AYDINLATMA METNİ & RAPORLAMA) */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(4px);
+      z-index: 999;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 620px;
+      max-height: 85dvh;
+      background: #111827;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #0f172a;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      overflow-y: auto;
+      font-size: 0.86rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+
+    .modal-body h3 {
+      margin: 14px 0 6px;
+      font-size: 0.92rem;
+      color: #f8fafc;
+    }
+
+    .modal-body h3:first-child { margin-top: 0; }
+    .modal-body p { margin: 0 0 10px; }
+    .modal-body ul { margin: 0 0 10px; padding-left: 18px; }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .lang-btn.active {
+      background: var(--accent);
+      color: #070d19;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- ANA EKRAN -->
+  <div id="main-screen" class="split-layout">
+
+    <!-- SOL PANEL -->
+    <aside class="brand-sidebar">
+      <div>
+        <div class="header-row">
+          <h1>Table4Four 🎙️</h1>
+          <span class="pill-tag">18+ Community</span>
+        </div>
+        <p class="subtitle">
+          Join an open 4-person English speaking table or host your own scheduled session.
         </p>
 
-        <div style="background-color:#0f172a;border:1px solid #334155;border-radius:12px;padding:18px;margin-bottom:18px;">
-          <div style="font-size:12px;font-weight:700;color:#10b981;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:6px;">
-            ${escapeHtml(table.tableId)} · ${escapeHtml(table.level)}
+        <div class="invite-box">
+          <label for="inviteCode" style="color: var(--accent); margin-bottom: 6px;">🔑 Community Invite Code</label>
+          <input type="text" id="inviteCode" placeholder="Enter group secret code" style="text-transform: uppercase; letter-spacing: 1px; font-weight: 700;" />
+        </div>
+
+        <details class="rules-accordion" id="rulesAccordion" open>
+          <summary>
+            <span>⚠️ Table Rules &amp; Safety</span>
+            <span class="rules-hint">Tap to toggle</span>
+          </summary>
+          <div>
+            • <strong>100% English only</strong> at every table.<br/>
+            • Strictly capped at <strong>4 adults (18+) per table</strong>.<br/>
+            • <strong>Privacy tip:</strong> Use a Telegram <code>@username</code> if you prefer not to share your phone number.<br/>
+            • Zero tolerance for harassment, hate speech, or unauthorized recording.
           </div>
-          <div style="font-size:19px;font-weight:700;color:#ffffff;margin-bottom:12px;">
-            ${escapeHtml(table.topic)}
+        </details>
+      </div>
+
+      <div class="sidebar-footer">
+        <strong>How it works:</strong> Pick a topic, join an open schedule or host a new one, and meet via Jitsi.<br/><br/>
+        <button type="button" class="legal-trigger" onclick="openLegalModal('tr')">KVKK Aydınlatma Metni</button> ·
+        <button type="button" class="legal-trigger" onclick="openLegalModal('en')">Privacy &amp; Rules</button>
+      </div>
+    </aside>
+
+    <!-- SAĞ PANEL -->
+    <main class="main-panel">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabJoinBtn" onclick="switchTab('join')">Join / Create</button>
+        <button class="tab-btn" id="tabCheckBtn" onclick="switchTab('check')">Check Table</button>
+      </div>
+
+      <!-- JOIN TAB -->
+      <div id="join-tab">
+        <div class="row-2">
+          <div class="form-group">
+            <label for="userName">Name (or Display Name)</label>
+            <input type="text" id="userName" placeholder="e.g., Deniz Kaya" />
           </div>
-          <div style="background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);border-radius:8px;padding:10px 12px;font-size:14px;font-weight:600;color:#e0f2fe;">
-            📅 ${escapeHtml(niceDate)}
+          <div class="form-group">
+            <label for="userContact">Telegram @username (Recommended) or WhatsApp</label>
+            <input type="text" id="userContact" placeholder="@username or +90 5XX..." />
           </div>
         </div>
 
-        <div style="background-color:#1e293b;border-left:4px solid #38bdf8;border-radius:8px;padding:14px 16px;margin-bottom:22px;">
-          <div style="font-size:11px;font-weight:700;color:#38bdf8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;">
-            Session 1 Icebreaker / Debate Topic
+        <div class="row-2">
+          <div class="form-group">
+            <label for="userEmail">Email Address <span style="font-weight:400; color:var(--muted);">(Never shared)</span></label>
+            <input type="email" id="userEmail" placeholder="name@example.com" />
           </div>
-          <div style="font-size:14px;font-style:italic;line-height:1.5;color:#f1f5f9;">
-            "${escapeHtml(table.debate)}"
+          <div class="form-group">
+            <label for="userLevel">Speaking Comfort Level</label>
+            <select id="userLevel" onchange="handleLevelChange()">
+              <option value="Confidence Builder (A2-B1)">Confidence Builder (A2–B1)</option>
+              <option value="Fluent & Conversational (B2+)">Fluent & Conversational (B2+)</option>
+            </select>
           </div>
         </div>
 
-        <div style="text-align:center;margin-bottom:22px;">
-          <a href="${table.jitsiUrl}" target="_blank" style="display:inline-block;background-color:#10b981;color:#06281e;text-decoration:none;font-weight:800;font-size:15px;padding:13px 26px;border-radius:10px;margin-right:8px;margin-top:8px;">
-            🎥 Join Jitsi Table →
-          </a>
-          ${calButtonHtml}
+        <div class="hot-tables-banner" id="hotTablesBanner">
+          <div class="hot-tables-title">
+            <span>🔥 Open Tables Looking for Peers</span>
+            <span style="font-size: 0.72rem; color: var(--muted); text-transform: none; font-weight: 500;">Click to quick-select</span>
+          </div>
+          <div class="hot-tables-list" id="hotTablesList"></div>
         </div>
 
-        <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.5;color:#fde68a;">
-          ⚠️ <strong>Quick Reminder:</strong> 100% English only at the table. If your plans change, please free your seat via <em>Check Table → Leave This Table</em> so another member can join.
+        <div class="form-group">
+          <label>1. Pick Your Primary Interest</label>
+          <div class="topics-grid" id="topicsGrid">
+            <button type="button" class="topic-btn" data-topic="Cinema & Series">
+              <span>🎬 Cinema & Series</span>
+              <span class="topic-count" data-count-for="Cinema & Series"></span>
+            </button>
+            <button type="button" class="topic-btn" data-topic="History & Culture">
+              <span>🏛️ History & Culture</span>
+              <span class="topic-count" data-count-for="History & Culture"></span>
+            </button>
+            <button type="button" class="topic-btn" data-topic="Tech & AI">
+              <span>🤖 Tech & AI</span>
+              <span class="topic-count" data-count-for="Tech & AI"></span>
+            </button>
+            <button type="button" class="topic-btn" data-topic="Books & Philosophy">
+              <span>📚 Books & Philosophy</span>
+              <span class="topic-count" data-count-for="Books & Philosophy"></span>
+            </button>
+            <button type="button" class="topic-btn" data-topic="Travel & Lifestyle">
+              <span>✈️ Travel & Lifestyle</span>
+              <span class="topic-count" data-count-for="Travel & Lifestyle"></span>
+            </button>
+            <button type="button" class="topic-btn" data-topic="Business & Economy">
+              <span>📈 Business & Economy</span>
+              <span class="topic-count" data-count-for="Business & Economy"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="lobby-section" id="lobbySection">
+          <div class="lobby-title">2. Choose an Open Table or Start a New One</div>
+          <div id="openTablesContainer"></div>
+
+          <div class="table-option selected-room" id="optionNewTable" onclick="selectTableChoice('NEW')">
+            <div>
+              <strong>➕ Create a New 4-Person Table</strong><br/>
+              <span style="font-size: 0.78rem; color: var(--muted);">Set the first session date &amp; time below</span>
+            </div>
+            <span class="seat-pill" style="background: rgba(56,189,248,0.2); color: var(--accent);">1/4 Host</span>
+          </div>
+
+          <div id="newDateTimeBox" style="margin-top: 12px;">
+            <label for="sessionDateTime">First Session Date &amp; Time</label>
+            <div class="quick-time-chips" id="quickTimeChips"></div>
+            <input type="datetime-local" id="sessionDateTime" oninput="clearQuickTimeHighlight()" />
+          </div>
+        </div>
+
+        <!-- 1. KUTU: 18+ YAŞ & TOPLULUK KURALLARI -->
+        <div class="checkbox-group">
+          <input type="checkbox" id="rulesConfirm" />
+          <label for="rulesConfirm" style="font-weight: 400; margin: 0;">
+            I confirm I am <strong>18 or older</strong>, commit to speaking <strong>only in English</strong>, and agree to the
+            <button type="button" class="legal-trigger" onclick="openLegalModal('en')">Community Guidelines &amp; Disclaimer</button>
+            (zero tolerance for harassment or unauthorized recording).
+          </label>
+        </div>
+
+        <!-- 2. KUTU: AYRI AÇIK RIZA BEYANI (KVKK / GDPR) -->
+        <div class="checkbox-group">
+          <input type="checkbox" id="privacyConsent" />
+          <label for="privacyConsent" style="font-weight: 400; margin: 0;">
+            <strong>Explicit Consent (Açık Rıza):</strong> I have read the
+            <button type="button" class="legal-trigger" onclick="openLegalModal('tr')">KVKK Aydınlatma Metni / Privacy Notice</button>
+            and explicitly consent to my submitted info being stored on Google Cloud infrastructure for table matching, and my display name &amp; contact handle being shared strictly with my 3 assigned tablemates. (Your email is never shared.)
+          </label>
+        </div>
+
+        <button class="submit-btn" id="joinSubmitBtn" onclick="submitJoin()">Verify &amp; Enter Table</button>
+
+        <div class="mobile-legal-bar">
+          Contact &amp; Data Requests: <a href="mailto:tablefour.app@gmail.com" style="color: var(--accent);">tablefour.app@gmail.com</a>
         </div>
       </div>
 
-      <div style="padding:16px 28px;background-color:#0b1220;border-top:1px solid #1e293b;font-size:12px;color:#64748b;text-align:center;line-height:1.5;">
-        Table4Four Community · <a href="${table.jitsiUrl}" style="color:#38bdf8;text-decoration:none;">Direct Jitsi Link</a><br/>
-        Support &amp; Privacy: <a href="mailto:${ADMIN_EMAIL}" style="color:#94a3b8;text-decoration:none;">${ADMIN_EMAIL}</a>
+      <!-- CHECK TAB -->
+      <div id="check-tab">
+        <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 16px; line-height: 1.5;">
+          Enter your registered email to check how many members joined your table, view the scheduled date/time, or remove your active entry.
+        </p>
+        <div class="form-group">
+          <label for="checkEmail">Registered Email Address</label>
+          <input type="email" id="checkEmail" placeholder="name@example.com" />
+        </div>
+        <button class="submit-btn" id="checkSubmitBtn" onclick="submitCheck()">View My Table Status</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- SONUÇ EKRANI -->
+  <div id="result-screen">
+    <div class="header-row">
+      <h1 id="resultHeading">Seat Reserved! 🎉</h1>
+      <span class="pill-tag" id="podIdTag">TABLE</span>
+    </div>
+
+    <div class="mail-notice-banner" id="mailNoticeBanner">
+      ✉️ <strong>Confirmation &amp; Calendar Invite Sent!</strong> We have emailed your Jitsi room link, debate topic, and a one-click calendar invite to <strong id="sentEmailDisplay">your email</strong>. (Check spam/promotions if you don't see it within a minute.)
+    </div>
+
+    <div class="pod-card">
+      <div class="badge-row">
+        <span class="badge" id="podCapacity">Seats Filled</span>
+        <span class="level-badge" id="podLevelDisplay">Level</span>
+      </div>
+
+      <h3 id="podTopic" style="margin: 6px 0; font-size: 1.3rem;">Topic</h3>
+
+      <div class="schedule-banner">
+        <span id="podSchedule">📅 Scheduled Session: Loading...</span>
+        <span class="countdown-pill" id="liveCountdown" style="display: none;">⏳ Calculating...</span>
+      </div>
+
+      <div class="debate-box">
+        <strong style="color: var(--accent); font-size: 0.8rem; text-transform: uppercase;">Session 1 Icebreaker / Debate Topic:</strong><br/>
+        <span id="debateText" style="font-style: italic; display: block; margin-top: 4px;"></span>
+      </div>
+
+      <details class="guide-box" id="speakingGuideBox" open>
+        <summary>
+          <span>💡 Mini Speaking Guide (Keep the Talk Flowing)</span>
+          <span style="font-size: 0.75rem; color: var(--muted);">Click to toggle</span>
+        </summary>
+
+        <div class="deck-card">
+          <div class="deck-header">
+            <span class="deck-tag">🎴 Live Conversation Card</span>
+            <span class="deck-counter" id="deckCounter">Card 1 / 10</span>
+          </div>
+          <p class="deck-question" id="deckQuestionText">Click below to draw a conversation prompt.</p>
+          <button type="button" class="draw-btn" onclick="drawNextQuestion()">🎲 Draw New Question</button>
+        </div>
+
+        <div class="guide-subhead">Useful Phrases &amp; Vocabulary</div>
+        <div class="vocab-chips" id="guideVocab"></div>
+      </details>
+
+      <div class="squad-box">
+        <div class="squad-title">Table Roster (Max 4 Members)</div>
+        <div id="squadList"></div>
+      </div>
+
+      <div class="btn-group">
+        <a href="#" target="_blank" class="meet-link" id="meetUrl">Join Jitsi Table →</a>
+        <a href="#" target="_blank" class="cal-link" id="calUrl">📅 Add to Google Calendar</a>
+        <button class="copy-btn" onclick="copyPodDetails()">📋 Copy Table Info</button>
       </div>
     </div>
-  </div>`;
 
-  MailApp.sendEmail({
-    to: email,
-    subject: `🎙️ Seat Confirmed: ${table.topic} (${niceDate})`,
-    body: plainBody,
-    htmlBody: htmlBody
+    <div class="footer-actions">
+      <a onclick="location.reload()" style="color: var(--accent); font-size: 0.88rem; cursor: pointer; text-decoration: underline;">← Back</a>
+      <div class="footer-right-btns">
+        <button class="report-btn" onclick="openReportModal()">🚩 Report Issue</button>
+        <button class="leave-btn" id="leaveTableBtn" onclick="submitLeave()">Leave This Table</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 1: KVKK AYDINLATMA METNİ & TOPLULUK KURALLARI (TR / EN) -->
+<div class="modal-overlay" id="legalModal" onclick="if(event.target===this) closeModal('legalModal')">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h2>Privacy Notice (KVKK / GDPR) &amp; Community Rules</h2>
+      <button class="modal-close" onclick="closeModal('legalModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="lang-switch">
+        <button type="button" class="lang-btn active" id="langTrBtn" onclick="setLegalLang('tr')">Türkçe (KVKK)</button>
+        <button type="button" class="lang-btn" id="langEnBtn" onclick="setLegalLang('en')">English (GDPR &amp; Rules)</button>
+      </div>
+
+      <!-- TÜRKÇE KVKK AYDINLATMA METNİ -->
+      <div id="legalContentTr">
+        <h3>1. Veri Sorumlusu ve İletişim</h3>
+        <p><strong>Table4Four Topluluk Girişimi</strong> (gönüllü İngilizce konuşma pratiği topluluğu). Kişisel verilerinizle ilgili tüm soru ve silme talepleriniz için iletişim: <strong>tablefour.app@gmail.com</strong></p>
+
+        <h3>2. İşlenen Kişisel Veriler ve Amaçları</h3>
+        <ul>
+          <li><strong>Ad / Rumuz, İngilizce Seviyesi ve İlgi Alanı:</strong> Sizi uygun 4 kişilik konuşma masasına eşleştirmek için işlenir.</li>
+          <li><strong>İletişim Bilgisi (Telegram @kullanıcıadı veya WhatsApp):</strong> Yalnızca eşleştiğiniz 3 masa arkadaşınızla buluşma koordinasyonu kurabilmeniz için paylaşılır. Telefon numarası vermek zorunlu değildir; gizlilik için Telegram kullanıcı adı önerilir.</li>
+          <li><strong>E-posta Adresi:</strong> Yalnızca masa onay maili göndermek ve "Check Table" ekranından kaydınızı yönetebilmeniz için kullanılır; <strong>diğer katılımcılarla asla paylaşılmaz.</strong></li>
+        </ul>
+
+        <h3>3. Veri Altyapısı, Güvenlik ve Üçüncü Taraf Servisler</h3>
+        <p>Verileriniz yalnızca proje yöneticilerinin erişebildiği, iki adımlı doğrulama ile korunan Google Cloud / Google Sheets altyapısında saklanır; herkese açık değildir. Oturumlar harici <strong>Jitsi Meet</strong> odalarında yapılır ve takvim bağlantıları <strong>Google Calendar</strong> üzerinden açılır. Bu harici servislerin kendi gizlilik politikaları geçerlidir.</p>
+
+        <h3>4. Saklama Süresi ve Veri Silme (KVKK m.11)</h3>
+        <p>"Leave This Table" butonuna bastığınızda aktif kaydınız anında silinir. Süresi geçen oturumlara ait kayıtlar en geç <strong>30 gün içinde</strong> temizlenir. KVKK m.11 kapsamındaki tüm bilgi edinme ve kalıcı silme taleplerinizi <strong>tablefour.app@gmail.com</strong> adresine iletebilirsiniz; talepler en geç 7 gün içinde sonuçlandırılır.</p>
+
+        <h3>5. 18+ Yaş Sınırı ve Sorumluluk Reddi</h3>
+        <p>Platform yalnızca <strong>18 yaş ve üzeri</strong> yetişkinler içindir. Table4Four yalnızca eşleştirme ve planlama aracıdır; Jitsi görüşmeleri sistem tarafından izlenmez veya kaydedilmez. Taciz, nefret söylemi veya izinsiz ses/görüntü kaydı kesinlikle yasaktır; ihlal eden kullanıcılar topluluktan kalıcı olarak uzaklaştırılır.</p>
+      </div>
+
+      <!-- ENGLISH PRIVACY NOTICE & GUIDELINES -->
+      <div id="legalContentEn" style="display:none;">
+        <h3>1. Data Controller &amp; Contact</h3>
+        <p><strong>Table4Four Community Initiative</strong> (non-commercial English speaking practice project). Contact for support or privacy requests: <strong>tablefour.app@gmail.com</strong></p>
+
+        <h3>2. Data Collected &amp; Sharing</h3>
+        <ul>
+          <li><strong>Display Name, Level &amp; Topic:</strong> Used to match you into a 4-person speaking table.</li>
+          <li><strong>Contact Handle (Telegram @username recommended, or WhatsApp):</strong> Shared strictly with your 3 assigned tablemates for session coordination.</li>
+          <li><strong>Email Address:</strong> Used solely for confirmation emails and table lookup. <strong>Never shown to other participants.</strong></li>
+        </ul>
+
+        <h3>3. Infrastructure &amp; Third-Party Services</h3>
+        <p>Data is stored on restricted-access Google Cloud / Google Sheets infrastructure protected by 2FA. Video sessions take place externally on <strong>Jitsi Meet</strong> and optional calendar links use <strong>Google Calendar</strong>, subject to their respective privacy policies.</p>
+
+        <h3>4. Retention &amp; Deletion Rights</h3>
+        <p>Clicking "Leave This Table" immediately deletes your active entry. Expired session records are purged within <strong>30 days</strong>. You may request complete data deletion anytime by emailing <strong>tablefour.app@gmail.com</strong>.</p>
+
+        <h3>5. 18+ Age Limit, Safety &amp; Disclaimer</h3>
+        <p>Table4Four is strictly for adults aged <strong>18+</strong>. Table4Four acts solely as a scheduling and matching tool and does not monitor or record live Jitsi calls. Harassment, hate speech, or unauthorized recording of other members is strictly prohibited and results in a permanent ban. Use the <strong>🚩 Report Issue</strong> button to notify moderators immediately.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 2: SORUN / KULLANICI BİLDİRİMİ -->
+<div class="modal-overlay" id="reportModal" onclick="if(event.target===this) closeModal('reportModal')">
+  <div class="modal-box" style="max-width: 460px;">
+    <div class="modal-header">
+      <h2>🚩 Report a Safety or Table Issue</h2>
+      <button class="modal-close" onclick="closeModal('reportModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-bottom: 14px;">Reports go directly to the moderators (<strong>tablefour.app@gmail.com</strong>) and remain confidential.</p>
+      <div class="form-group">
+        <label for="reportReason">Issue Type</label>
+        <select id="reportReason">
+          <option value="Harassment / Disrespectful Behavior">Harassment / Disrespectful Behavior</option>
+          <option value="Unauthorized Recording">Unauthorized Recording</option>
+          <option value="No-Show / Empty Table">No-Show / Empty Table</option>
+          <option value="Spam / Fake Profile">Spam / Fake Profile</option>
+          <option value="Technical / Other">Technical / Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="reportDetails">Details (Optional)</label>
+        <textarea id="reportDetails" rows="3" placeholder="Briefly describe what happened..."></textarea>
+      </div>
+      <button class="submit-btn" id="reportSubmitBtn" onclick="submitReport()">Submit Report</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let selectedTopic = "";
+  let selectedTableChoice = "NEW";
+  let cachedOpenTables = [];
+  let currentSummaryText = "";
+  let activeUserEmail = "";
+  let currentTableId = "";
+  let countdownTimer = null;
+  let activeDeck = [];
+  let activeDeckIndex = 0;
+
+  const TOPIC_ICONS = {
+    "Cinema & Series": "🎬",
+    "History & Culture": "🏛️",
+    "Tech & AI": "🤖",
+    "Books & Philosophy": "📚",
+    "Travel & Lifestyle": "✈️",
+    "Business & Economy": "📈"
+  };
+
+  const SPEAKING_GUIDES = {
+    "Cinema & Series": {
+      questions: [
+        "What is a movie or series you could rewatch endlessly without getting bored?",
+        "Do you prefer slow-burn storytelling or fast-paced plot twists?",
+        "Which underrated film deserves way more recognition than it gets?",
+        "What is the best movie soundtrack or opening theme you have ever heard?",
+        "Have you ever stopped watching a hugely popular series because it didn't click with you?",
+        "If your life were turned into a movie, what genre would it be and who would direct it?",
+        "Do spoilers actually ruin a story for you, or do you still enjoy how it unfolds?",
+        "Which fictional universe would you genuinely want to live in for a year?",
+        "Are remakes and sequels hurting originality in Hollywood?",
+        "What is a movie ending that completely surprised you or stayed in your mind for days?"
+      ],
+      phrases: ["binge-worthy", "character arc", "plot twist", "lived up to the hype", "steal the show", "guilty pleasure"]
+    },
+    "History & Culture": {
+      questions: [
+        "Which historical era would you survive the longest in, and why?",
+        "How does local food or music reflect a country's history?",
+        "What is a cultural tradition from your region that surprises outsiders?",
+        "If you could have dinner with any historical figure, who would you pick and what would you ask?",
+        "Which ancient invention do you think changed human civilization the most?",
+        "Do you think globalization is erasing local cultures or helping people appreciate them?",
+        "What is a historical myth that most people still believe is true?",
+        "Which museum or historical site left the biggest impression on you?",
+        "How do you think historians 200 years from now will describe the 2020s?",
+        "Is it possible to judge historical figures fairly by today's moral standards?"
+      ],
+      phrases: ["turning point", "stand the test of time", "cultural heritage", "ahead of its time", "shape our perspective", "passed down"]
+    },
+    "Tech & AI": {
+      questions: [
+        "Which everyday task would you happily hand over to AI forever?",
+        "Do you think smartphones have brought people closer or made us more isolated?",
+        "What piece of sci-fi technology do you hope becomes real in the next 10 years?",
+        "Would you trust a fully self-driving car on a busy highway right now?",
+        "Which job or skill do you think will become MORE valuable because of AI?",
+        "How would your daily routine change if the internet disappeared for one week?",
+        "Do you think social media algorithms know us better than our closest friends do?",
+        "What is a modern gadget you thought was useless until you actually tried it?",
+        "Should AI-generated art, music, or text always carry a mandatory label?",
+        "If you could design one simple app to fix a daily annoyance, what would it do?"
+      ],
+      phrases: ["game-changer", "double-edged sword", "cutting-edge", "automate routine tasks", "ethical dilemma", "early adopter"]
+    },
+    "Books & Philosophy": {
+      questions: [
+        "Has a single book ever genuinely changed how you make decisions?",
+        "Do you prefer physical books, e-readers, or audiobooks—and why?",
+        "Is happiness something we pursue, or a side effect of doing meaningful things?",
+        "Do you believe people can truly change their core personality over time?",
+        "What is a quote or idea you heard years ago that still sticks with you?",
+        "If you could forget one book completely just to experience reading it again, which one?",
+        "Is it better to be brutally honest or kindly diplomatic with friends?",
+        "Do we have complete free will, or are most of our choices shaped by our environment?",
+        "What makes a book a true 'classic' in your opinion?",
+        "If you had to write a non-fiction book today, what topic could you write 200 pages about?"
+      ],
+      phrases: ["food for thought", "page-turner", "shift my mindset", "read between the lines", "timeless lesson", "devil's advocate"]
+    },
+    "Travel & Lifestyle": {
+      questions: [
+        "Would you rather live like a local in one city for a month or tour five countries?",
+        "What is the best unexpected experience you've had while traveling?",
+        "What daily habit has improved your quality of life the most?",
+        "Are you a strict itinerary planner or a spontaneous 'let's walk and see' traveler?",
+        "What is one city or country you haven't visited yet that's at the top of your list?",
+        "Do you prefer waking up early for a quiet morning or staying up late at night?",
+        "What is the most memorable meal you have ever had away from home?",
+        "If you could live in any climate year-round, what would the weather look like?",
+        "What is something people overpack for trips that they never actually use?",
+        "How do you usually unwind after an exhausting week?"
+      ],
+      phrases: ["off the beaten path", "culture shock", "recharge my batteries", "travel light", "step out of my comfort zone", "hidden gem"]
+    },
+    "Business & Economy": {
+      questions: [
+        "What makes a great manager or team leader in your experience?",
+        "If you had to launch a small side business tomorrow, what problem would it solve?",
+        "Do you think a 4-day workweek would actually boost productivity?",
+        "Is job security more important to you, or high growth potential with more risk?",
+        "What is a brand or company whose customer experience genuinely impressed you?",
+        "Do you think networking is overrated or the most important part of career growth?",
+        "What is the worst piece of career advice people commonly give?",
+        "Would you rather work fully remote, hybrid, or in a lively office?",
+        "What skill outside your main profession do you wish you had learned earlier?",
+        "How do you decide when an idea is worth pursuing versus letting go?"
+      ],
+      phrases: ["work-life balance", "think outside the box", "burnout", "long-term vision", "take a calculated risk", "move the needle"]
+    }
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    // Mobilde kurallar kutusunu varsayılan olarak kapalı başlat ki form hemen görünsün
+    if (window.innerWidth <= 880) {
+      const rulesAcc = document.getElementById('rulesAccordion');
+      if (rulesAcc) rulesAcc.removeAttribute('open');
+    }
+    setupDateTimeControls();
+    fetchOpenTables();
   });
-}
 
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function parseSessionDate(val) {
-  if (!val) return null;
-  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
-  const str = String(val).trim();
-  const match = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (match) {
-    return new Date(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3]),
-      Number(match[4]),
-      Number(match[5]),
-      0
-    );
+  function openLegalModal(lang) {
+    setLegalLang(lang || 'tr');
+    document.getElementById('legalModal').style.display = 'flex';
   }
-  const parsed = new Date(str);
-  return isNaN(parsed.getTime()) ? null : parsed;
-}
 
-function formatReadableDate(val) {
-  const d = parseSessionDate(val);
-  if (!d) return "Flexible / To be decided";
-  return Utilities.formatDate(d, Session.getScriptTimeZone(), "EEE, dd MMM · HH:mm");
-}
+  function setLegalLang(lang) {
+    document.getElementById('legalContentTr').style.display = lang === 'tr' ? 'block' : 'none';
+    document.getElementById('legalContentEn').style.display = lang === 'en' ? 'block' : 'none';
+    document.getElementById('langTrBtn').classList.toggle('active', lang === 'tr');
+    document.getElementById('langEnBtn').classList.toggle('active', lang === 'en');
+  }
 
-function buildCalendarLink(table) {
-  const startObj = parseSessionDate(table.sessionDateTime);
-  if (!startObj) return "";
-  const endObj = new Date(startObj.getTime() + 45 * 60000);
-  const tz = Session.getScriptTimeZone();
-  const startStr = Utilities.formatDate(startObj, tz, "yyyyMMdd'T'HHmm'00'");
-  const endStr = Utilities.formatDate(endObj, tz, "yyyyMMdd'T'HHmm'00'");
+  function openReportModal() {
+    document.getElementById('reportDetails').value = "";
+    document.getElementById('reportModal').style.display = 'flex';
+  }
 
-  const title = encodeURIComponent(`Table4Four English Session — ${table.topic} (${table.tableId})`);
-  const details = encodeURIComponent(`Jitsi Video Room: ${table.jitsiUrl}\n\nDebate Topic: "${table.debate}"\n\nRule: 100% English only!`);
-  const location = encodeURIComponent(table.jitsiUrl);
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${startStr}/${endStr}&details=${details}&location=${location}`;
-}
+  function closeModal(id) {
+    document.getElementById(id).style.display = 'none';
+  }
 
-function isSessionExpired(val) {
-  const sessionDate = parseSessionDate(val);
-  if (!sessionDate) return false;
-  return sessionDate.getTime() < new Date().getTime();
-}
+  async function submitReport() {
+    const reason = document.getElementById('reportReason').value;
+    const details = document.getElementById('reportDetails').value.trim();
+    const btn = document.getElementById('reportSubmitBtn');
+    btn.disabled = true;
+    btn.innerText = "Sending...";
 
-function markTableExpired(sheet, tableId) {
-  const rows = sheet.getDataRange().getValues();
-  for (let i = 1; i < rows.length; i++) {
-    if (rows[i][0] === tableId) {
-      sheet.getRange(i + 1, 7).setValue("EXPIRED");
-      break;
+    try {
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "report",
+          email: activeUserEmail,
+          tableId: currentTableId,
+          reason,
+          details
+        })
+      });
+      const result = await response.json();
+      alert(result.message || "Report submitted.");
+      closeModal('reportModal');
+    } catch (err) {
+      alert("Could not send report. Please email tablefour.app@gmail.com directly.");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Submit Report";
     }
   }
-}
 
-function getTableById(sheet, tableId) {
-  const rows = sheet.getDataRange().getValues();
-  for (let i = 1; i < rows.length; i++) {
-    if (rows[i][0] === tableId) {
-      const members = [rows[i][7], rows[i][8], rows[i][9], rows[i][10]].filter(Boolean);
-      return {
-        tableId: rows[i][0],
-        topic: rows[i][1],
-        level: rows[i][2],
-        sessionDateTime: normalizeDateVal(rows[i][3]),
-        debate: rows[i][4],
-        jitsiUrl: rows[i][5],
-        status: rows[i][6],
-        members: members
+  function toLocalInputStr(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function setupDateTimeControls() {
+    const input = document.getElementById('sessionDateTime');
+    const now = new Date();
+    const minDate = new Date(now.getTime() + 15 * 60000);
+    input.min = toLocalInputStr(minDate);
+
+    const presets = [];
+    if (now.getHours() < 20) {
+      const tonight = new Date(now);
+      tonight.setHours(21, 0, 0, 0);
+      presets.push({ label: "🌙 Tonight 21:00", value: toLocalInputStr(tonight) });
+    } else {
+      const tomorrowEarly = new Date(now);
+      tomorrowEarly.setDate(now.getDate() + 1);
+      tomorrowEarly.setHours(19, 0, 0, 0);
+      presets.push({ label: "🌆 Tomorrow 19:00", value: toLocalInputStr(tomorrowEarly) });
+    }
+
+    const tomorrowNight = new Date(now);
+    tomorrowNight.setDate(now.getDate() + 1);
+    tomorrowNight.setHours(21, 0, 0, 0);
+    presets.push({ label: "📅 Tomorrow 21:00", value: toLocalInputStr(tomorrowNight) });
+
+    const nextSat = new Date(now);
+    let daysToSat = (6 - now.getDay() + 7) % 7;
+    if (daysToSat === 0 && now.getHours() >= 14) daysToSat = 7;
+    nextSat.setDate(now.getDate() + daysToSat);
+    nextSat.setHours(15, 0, 0, 0);
+    presets.push({ label: "☀️ Sat 15:00", value: toLocalInputStr(nextSat) });
+
+    const chipsEl = document.getElementById('quickTimeChips');
+    chipsEl.innerHTML = "";
+    presets.forEach(p => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-time-btn';
+      btn.innerText = p.label;
+      btn.onclick = () => {
+        input.value = p.value;
+        document.querySelectorAll('.quick-time-btn').forEach(b => b.classList.remove('active-preset'));
+        btn.classList.add('active-preset');
       };
+      chipsEl.appendChild(btn);
+    });
+  }
+
+  function clearQuickTimeHighlight() {
+    document.querySelectorAll('.quick-time-btn').forEach(b => b.classList.remove('active-preset'));
+  }
+
+  async function fetchOpenTables() {
+    try {
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "list_open" })
+      });
+      const result = await response.json();
+      if (result.status === "ok") {
+        cachedOpenTables = result.openTables || [];
+        updateTopicCounters();
+        renderHotTablesBanner();
+        updateAvailableTables();
+      }
+    } catch (e) {
+      console.log("Lobby fetch skipped or offline.");
     }
   }
-  return null;
-}
 
-function normalizeDateVal(val) {
-  if (!val) return "";
-  if (val instanceof Date) {
-    return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm");
+  function handleLevelChange() {
+    updateTopicCounters();
+    renderHotTablesBanner();
+    updateAvailableTables();
   }
-  return String(val);
-}
 
-function jsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}
+  function updateTopicCounters() {
+    const level = document.getElementById('userLevel').value;
+    document.querySelectorAll('.topic-count').forEach(badge => {
+      const topic = badge.getAttribute('data-count-for');
+      const count = cachedOpenTables.filter(t => t.topic === topic && t.level === level).length;
+      if (count > 0) {
+        badge.innerText = `${count} open`;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    });
+  }
+
+  function renderHotTablesBanner() {
+    const banner = document.getElementById('hotTablesBanner');
+    const listEl = document.getElementById('hotTablesList');
+
+    if (!cachedOpenTables || cachedOpenTables.length === 0) {
+      banner.style.display = 'none';
+      return;
+    }
+
+    const sorted = [...cachedOpenTables]
+      .sort((a, b) => b.filledCount - a.filledCount)
+      .slice(0, 4);
+
+    listEl.innerHTML = "";
+    sorted.forEach(t => {
+      const icon = TOPIC_ICONS[t.topic] || "💬";
+      const shortLevel = t.level.includes("B2+") ? "B2+" : "A2–B1";
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hot-table-chip';
+      btn.onclick = () => quickSelectTable(t.tableId, t.topic, t.level);
+      btn.innerHTML = `
+        <span>${icon} ${t.topic} (${shortLevel})</span>
+        <span class="hot-seat-badge">${t.filledCount}/4</span>
+      `;
+      listEl.appendChild(btn);
+    });
+
+    banner.style.display = 'block';
+  }
+
+  function quickSelectTable(tableId, topic, level) {
+    document.getElementById('userLevel').value = level;
+    selectedTopic = topic;
+
+    document.querySelectorAll('.topic-btn').forEach(b => {
+      b.classList.toggle('selected', b.getAttribute('data-topic') === topic);
+    });
+
+    document.getElementById('lobbySection').style.display = 'block';
+    updateTopicCounters();
+    updateAvailableTables();
+    selectTableChoice(tableId);
+    document.getElementById('lobbySection').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  document.querySelectorAll('.topic-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.topic-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedTopic = btn.getAttribute('data-topic');
+      document.getElementById('lobbySection').style.display = 'block';
+      updateAvailableTables();
+    });
+  });
+
+  function updateAvailableTables() {
+    if (!selectedTopic) return;
+    const level = document.getElementById('userLevel').value;
+    const matching = cachedOpenTables.filter(t => t.topic === selectedTopic && t.level === level);
+    const container = document.getElementById('openTablesContainer');
+    container.innerHTML = "";
+
+    matching.forEach(t => {
+      const formattedDate = formatNiceDate(t.sessionDateTime);
+      const div = document.createElement('div');
+      div.className = 'table-option';
+      div.id = 'opt_' + t.tableId;
+      div.onclick = () => selectTableChoice(t.tableId);
+      div.innerHTML = `
+        <div>
+          <strong>${t.tableId}</strong><br/>
+          <span style="font-size: 0.78rem; color: #cbd5e1;">📅 ${formattedDate}</span>
+        </div>
+        <span class="seat-pill">${t.filledCount} / 4 Filled</span>
+      `;
+      container.appendChild(div);
+    });
+
+    if (matching.length > 0) {
+      selectTableChoice(matching[0].tableId);
+    } else {
+      selectTableChoice('NEW');
+    }
+  }
+
+  function selectTableChoice(choiceId) {
+    selectedTableChoice = choiceId;
+    document.querySelectorAll('.table-option').forEach(el => el.classList.remove('selected-room'));
+    if (choiceId === 'NEW') {
+      document.getElementById('optionNewTable').classList.add('selected-room');
+      document.getElementById('newDateTimeBox').style.display = 'block';
+      setupDateTimeControls();
+    } else {
+      const target = document.getElementById('opt_' + choiceId);
+      if (target) target.classList.add('selected-room');
+      document.getElementById('newDateTimeBox').style.display = 'none';
+    }
+  }
+
+  function formatNiceDate(isoStr) {
+    if (!isoStr) return "Flexible / To be decided";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return isoStr;
+    return d.toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function startLiveCountdown(isoStr) {
+    if (countdownTimer) clearInterval(countdownTimer);
+    const pill = document.getElementById('liveCountdown');
+
+    if (!isoStr) {
+      pill.style.display = 'none';
+      return;
+    }
+
+    const target = new Date(isoStr);
+    if (isNaN(target.getTime())) {
+      pill.style.display = 'none';
+      return;
+    }
+
+    pill.style.display = 'inline-block';
+
+    const tick = () => {
+      const now = Date.now();
+      const diffMs = target.getTime() - now;
+      pill.classList.remove('live-now', 'ended');
+
+      if (diffMs <= 10 * 60000 && diffMs >= -60 * 60000) {
+        pill.innerText = "🟢 LIVE NOW — Join Jitsi!";
+        pill.classList.add('live-now');
+        return;
+      }
+
+      if (diffMs < -60 * 60000) {
+        pill.innerText = "⏱️ Session Ended";
+        pill.classList.add('ended');
+        clearInterval(countdownTimer);
+        return;
+      }
+
+      const totalSec = Math.floor(diffMs / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+
+      if (days > 0) {
+        pill.innerText = `⏳ Starts in ${days}d ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+      } else {
+        pill.innerText = `⏳ Starts in ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+      }
+    };
+
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  function initQuestionDeck(questions) {
+    activeDeck = [...questions];
+    for (let i = activeDeck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [activeDeck[i], activeDeck[j]] = [activeDeck[j], activeDeck[i]];
+    }
+    activeDeckIndex = 0;
+    renderCurrentCard();
+  }
+
+  function renderCurrentCard() {
+    if (!activeDeck.length) return;
+    const textEl = document.getElementById('deckQuestionText');
+    const counterEl = document.getElementById('deckCounter');
+    textEl.style.opacity = '0.25';
+    setTimeout(() => {
+      textEl.innerText = activeDeck[activeDeckIndex];
+      counterEl.innerText = `Card ${activeDeckIndex + 1} / ${activeDeck.length}`;
+      textEl.style.opacity = '1';
+    }, 110);
+  }
+
+  function drawNextQuestion() {
+    if (!activeDeck.length) return;
+    activeDeckIndex = (activeDeckIndex + 1) % activeDeck.length;
+    renderCurrentCard();
+  }
+
+  function buildFrontendCalendarLink(table) {
+    if (!table.sessionDateTime) return "#";
+    const startObj = new Date(table.sessionDateTime);
+    if (isNaN(startObj.getTime())) return "#";
+    const endObj = new Date(startObj.getTime() + 45 * 60000);
+    const pad = (n) => String(n).padStart(2, "0");
+    const toCalStr = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+
+    const title = encodeURIComponent(`Table4Four English Session — ${table.topic} (${table.tableId})`);
+    const details = encodeURIComponent(`Jitsi Video Room: ${table.jitsiUrl}\n\nDebate Topic: "${table.debate}"\n\nRule: 100% English only!`);
+    const location = encodeURIComponent(table.jitsiUrl);
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${toCalStr(startObj)}/${toCalStr(endObj)}&details=${details}&location=${location}`;
+  }
+
+  function switchTab(tab) {
+    document.getElementById('join-tab').style.display = tab === 'join' ? 'block' : 'none';
+    document.getElementById('check-tab').style.display = tab === 'check' ? 'block' : 'none';
+    document.getElementById('tabJoinBtn').classList.toggle('active', tab === 'join');
+    document.getElementById('tabCheckBtn').classList.toggle('active', tab === 'check');
+  }
+
+  async function submitJoin() {
+    const inviteCode = document.getElementById('inviteCode').value.trim();
+    const name = document.getElementById('userName').value.trim();
+    const contact = document.getElementById('userContact').value.trim();
+    const email = document.getElementById('userEmail').value.trim().toLowerCase();
+    const level = document.getElementById('userLevel').value;
+    const sessionDateTime = document.getElementById('sessionDateTime').value;
+    const rulesOk = document.getElementById('rulesConfirm').checked;
+    const consentOk = document.getElementById('privacyConsent').checked;
+
+    if (!inviteCode) {
+      alert("Please enter the Community Invite Code shared in our group.");
+      return;
+    }
+    if (name.length < 2) {
+      alert("Please enter your name or display name.");
+      return;
+    }
+    if (contact.length < 4) {
+      alert("Please enter a valid Telegram @username or WhatsApp number.");
+      return;
+    }
+    if (!email || !email.includes("@") || !selectedTopic) {
+      alert("Please enter a valid email and select an interest.");
+      return;
+    }
+    if (selectedTableChoice === "NEW") {
+      if (!sessionDateTime) {
+        alert("Please pick a Date & Time for your new table's first session.");
+        return;
+      }
+      if (new Date(sessionDateTime) <= new Date()) {
+        alert("Please choose a future Date & Time for your session.");
+        return;
+      }
+    }
+    if (!rulesOk || !consentOk) {
+      alert("Please confirm the 18+ Community Guidelines and the Explicit Consent (KVKK/GDPR) checkboxes.");
+      return;
+    }
+
+    const btn = document.getElementById('joinSubmitBtn');
+    btn.disabled = true;
+    btn.innerText = "Verifying & securing your seat...";
+
+    try {
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "join",
+          inviteCode,
+          name,
+          contact,
+          email,
+          topic: selectedTopic,
+          level,
+          selectedTableId: selectedTableChoice,
+          sessionDateTime
+        })
+      });
+      const result = await response.json();
+
+      if (result.status === "already_joined") {
+        alert(result.message);
+        activeUserEmail = email;
+        renderTable(result.table, "Your Assigned Table", false);
+      } else if (result.status === "ok") {
+        activeUserEmail = email;
+        renderTable(result.table, "Seat Reserved! 🎉", true);
+      } else {
+        alert("Notice: " + result.message);
+        fetchOpenTables();
+      }
+    } catch (err) {
+      alert("Connection error. Please check your internet or Script URL.");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Verify & Enter Table";
+    }
+  }
+
+  async function submitCheck() {
+    const email = document.getElementById('checkEmail').value.trim().toLowerCase();
+    if (!email) {
+      alert("Please enter your registered email.");
+      return;
+    }
+
+    const btn = document.getElementById('checkSubmitBtn');
+    btn.disabled = true;
+    btn.innerText = "Checking...";
+
+    try {
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "check", email })
+      });
+      const result = await response.json();
+
+      if (result.status === "ok" && result.table) {
+        activeUserEmail = email;
+        renderTable(result.table, "Your Table Status 📋", false);
+      } else {
+        alert(result.message || "Table not found.");
+      }
+    } catch (err) {
+      alert("Connection error.");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "View My Table Status";
+    }
+  }
+
+  async function submitLeave() {
+    if (!activeUserEmail) return;
+    if (!confirm("Are you sure you want to leave this table? Your seat will be freed and your active entry removed.")) return;
+
+    const btn = document.getElementById('leaveTableBtn');
+    btn.disabled = true;
+    btn.innerText = "Leaving...";
+
+    try {
+      const response = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "leave", email: activeUserEmail })
+      });
+      const result = await response.json();
+
+      if (result.status === "left") {
+        alert(result.message);
+        location.reload();
+      } else {
+        alert(result.message || "Could not leave table.");
+      }
+    } catch (err) {
+      alert("Connection error.");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Leave This Table";
+    }
+  }
+
+  function renderTable(table, heading, isNewRegistration) {
+    currentTableId = table.tableId;
+    const niceDate = formatNiceDate(table.sessionDateTime);
+    document.getElementById('resultHeading').innerText = heading;
+    document.getElementById('podIdTag').innerText = table.tableId;
+    document.getElementById('podCapacity').innerText = `${table.members.length} / 4 Seats Filled (${table.status})`;
+    document.getElementById('podLevelDisplay').innerText = table.level;
+    document.getElementById('podTopic').innerText = table.topic;
+    document.getElementById('podSchedule').innerText = `📅 First Session: ${niceDate}`;
+    document.getElementById('debateText').innerText = `"${table.debate}"`;
+    document.getElementById('meetUrl').href = table.jitsiUrl;
+
+    startLiveCountdown(table.sessionDateTime);
+
+    const guide = SPEAKING_GUIDES[table.topic];
+    const guideBox = document.getElementById('speakingGuideBox');
+    if (guide) {
+      initQuestionDeck(guide.questions);
+      document.getElementById('guideVocab').innerHTML = guide.phrases
+        .map(p => `<span class="vocab-chip">${p}</span>`)
+        .join('');
+      guideBox.style.display = "block";
+    } else {
+      guideBox.style.display = "none";
+    }
+
+    const calBtn = document.getElementById('calUrl');
+    const calHref = buildFrontendCalendarLink(table);
+    if (calHref !== "#") {
+      calBtn.href = calHref;
+      calBtn.style.display = "flex";
+    } else {
+      calBtn.style.display = "none";
+    }
+
+    const mailBanner = document.getElementById('mailNoticeBanner');
+    if (isNewRegistration && activeUserEmail) {
+      document.getElementById('sentEmailDisplay').innerText = activeUserEmail;
+      mailBanner.style.display = "block";
+    } else {
+      mailBanner.style.display = "none";
+    }
+
+    const squadListEl = document.getElementById('squadList');
+    squadListEl.innerHTML = "";
+    for (let i = 0; i < 4; i++) {
+      if (table.members[i]) {
+        const rawMember = table.members[i];
+        const phoneMatch = rawMember.match(/\+?[0-9][0-9\s\-]{7,}/);
+        const tgMatch = rawMember.match(/\(\s*@([a-zA-Z0-9_]{4,})\s*\)/);
+        let contactHtml = "";
+        if (tgMatch) {
+          contactHtml = `<a href="https://t.me/${tgMatch[1]}" target="_blank" class="contact-link tg-link">Telegram ↗</a>`;
+        } else if (phoneMatch) {
+          const digits = phoneMatch[0].replace(/\D/g, "");
+          contactHtml = `<a href="https://wa.me/${digits}" target="_blank" class="contact-link">WhatsApp ↗</a>`;
+        }
+        squadListEl.innerHTML += `
+          <div class="member-item">
+            <span><strong>#${i + 1}</strong> ${rawMember}</span>
+            ${contactHtml}
+          </div>`;
+      } else {
+        squadListEl.innerHTML += `<div class="member-item empty-slot">#${i + 1} Open seat — waiting for peer...</div>`;
+      }
+    }
+
+    currentSummaryText = `Table4Four — ${table.tableId} (${table.topic})\n📅 Date & Time: ${niceDate}\n🔗 Jitsi Room: ${table.jitsiUrl}\n💬 Debate Starter: "${table.debate}"\n👥 Members: ${table.members.join(' | ')}`;
+
+    document.getElementById('main-screen').style.display = 'none';
+    document.getElementById('result-screen').style.display = 'block';
+  }
+
+  function copyPodDetails() {
+    navigator.clipboard.writeText(currentSummaryText).then(() => {
+      alert("Table date/time, Jitsi link, debate topic, and member contacts copied!");
+    });
+  }
+</script>
+
+</body>
+</html>
